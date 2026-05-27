@@ -1,0 +1,171 @@
+// =============================================================================
+// SkeletonProvider — copy-paste starting point for a new logistics carrier.
+//
+// HOW TO USE THIS FILE:
+//   1. Copy this file to `provider/<yours>/<Yours>Provider.java`  (drop the
+//      `.example` suffix so it becomes a real Java source).
+//   2. Replace `_template` in the `package` line with your carrier directory.
+//   3. Replace every `TODO` and `Skeleton`/`SKELETON` token below.
+//   4. Pick ONE of the three patterns marked PATTERN A / B / C and DELETE THE
+//      OTHER TWO — do not ship a class with all three.
+//   5. Read provider/AGENTS.md end-to-end before publishing the file. The
+//      contract, fail-fast rules, and channelId registry all live there.
+//
+// THE FOUR PRIMITIVES (full contract is on `LogisticsProvider`):
+//   allocateTrackNumber  — issue a tracking number; throws LogisticsException
+//                          on exhaustion or carrier failure (HTTP 409).
+//   allocateLabel        — produce a label URL; same throwing contract.
+//   calcShipFee          — NEVER THROWS. Return CalcResult{success=false, code=…}.
+//   checkAuth            — NEVER THROWS. Return false on any failure.
+//
+// Maven does not compile `.java.example` files. Renaming the suffix to `.java`
+// is what activates Spring DI on this class.
+// =============================================================================
+
+package com.example.logistics.provider._template;
+
+import com.example.logistics.dto.CalcContext;
+import com.example.logistics.dto.CalcResult;
+import com.example.logistics.dto.Label;
+import com.example.logistics.dto.TrackNumber;
+import com.example.logistics.entity.LogisticsChannel;
+import com.example.logistics.entity.TrackNumberPool;
+import com.example.logistics.exception.LogisticsException;
+import com.example.logistics.provider.AuthJsons;
+import com.example.logistics.provider.ChannelSeed;
+// TODO uncomment after adding your YOUR_CARRIER constant to LogisticsChannelIds:
+// import com.example.logistics.provider.LogisticsChannelIds;
+import com.example.logistics.provider.LogisticsProvider;
+import com.example.logistics.provider.LogisticsResultCode;
+import com.example.logistics.provider.TrackNumberPoolIds;
+import com.example.logistics.repository.TrackNumberPoolRepository;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
+
+@Component
+public class SkeletonProvider implements LogisticsProvider {
+
+    // TODO: stable uppercase carrier code, e.g. "FEDEX". MUST be unique across every
+    // @Component LogisticsProvider — duplicate is a startup-fail in DefaultLogisticsService.
+    public static final String CODE = "SKELETON";
+
+    // TODO: add a YOUR_CARRIER constant to LogisticsChannelIds and replace the -1L sentinel
+    // below with LogisticsChannelIds.YOUR_CARRIER.
+    //   - Leaving -1L will fail startup with a clear error (LogisticsChannelInitializer
+    //     rejects non-positive ids).
+    //   - Reusing another provider's id will fail startup naming both providers.
+    public static final long CHANNEL_ID = -1L;
+
+    // TODO: list every country this carrier ships to. Used by calcShipFee to short-circuit
+    // with UNSUPPORTED_COUNTRY. Delete this if your carrier accepts everywhere.
+    private static final Set<String> SUPPORTED_COUNTRIES = Set.of("US");
+
+    private final TrackNumberPoolRepository trackNumberPoolRepository;
+
+    public SkeletonProvider(TrackNumberPoolRepository trackNumberPoolRepository) {
+        this.trackNumberPoolRepository = trackNumberPoolRepository;
+    }
+
+    @Override
+    public String providerCode() {
+        return CODE;
+    }
+
+    @Override
+    public List<ChannelSeed> defaultChannels() {
+        // TODO: at least one ChannelSeed, otherwise the channel must be created out-of-band
+        // (the initializer logs a WARN if you return an empty list).
+        // The authJson SHAPE is YOUR CHOICE — define whatever keys checkAuth() reads.
+        return List.of(new ChannelSeed(
+                CHANNEL_ID,
+                "Skeleton Carrier",
+                "{\"apiKey\":\"skeleton-demo-key\"}"));
+    }
+
+    // -------------------------------------------------------------------------
+    // PATTERN A — Pre-seeded pool (see ChinaPostProvider).
+    //   Track numbers are inserted at startup with allocated=false; this method
+    //   flips the first unallocated row to allocated=true.
+    //   Use when: vendor issues numbers in batches (e.g. e-packet codes).
+    //   Required side car: an @EventListener(ApplicationReadyEvent.class) method
+    //   that seeds the pool rows idempotently — see ChinaPostProvider#bootstrapDemoData.
+    // -------------------------------------------------------------------------
+    // PATTERN B — Locally-generated registry-on-allocate (see UspsProvider).
+    //   You build the tracking number yourself, then insert a row with allocated=true.
+    //   Use when: carrier's number format is well-known (USPS IMpb, internal codes).
+    //   Row IDs MUST live in [10^9, Long.MAX_VALUE) so they cannot collide with
+    //   any pre-seeded pool rows.
+    // -------------------------------------------------------------------------
+    // PATTERN C — HTTP-backed registry-on-allocate (see DhlProvider + DhlClient
+    //   + DhlHttpClient + DhlFakeClient + DhlRate).
+    //   The tracking number comes from a carrier API call. Extract a small client
+    //   interface so tests can swap in a fake (logistics.<carrier>.client=fake).
+    //   The provider class itself stays free of RestClient plumbing.
+    // -------------------------------------------------------------------------
+
+    @Override
+    @Transactional
+    public TrackNumber allocateTrackNumber(LogisticsChannel channel) throws LogisticsException {
+        // === PATTERN B EXAMPLE — delete and rewrite if you picked A or C ===
+        // TODO: replace with your carrier's tracking number format.
+        String tn = "SK" + ThreadLocalRandom.current().nextLong(10_000_000L, 100_000_000L);
+
+        if (trackNumberPoolRepository.findByTrackNumber(tn).isPresent()) {
+            throw new LogisticsException("Skeleton tracking collision: " + tn);
+        }
+        TrackNumberPool row = new TrackNumberPool();
+        row.setId(TrackNumberPoolIds.generateRegistryId());
+        row.setChannelId(channel.getId());
+        row.setTrackNumber(tn);
+        row.setAllocated(true);
+        trackNumberPoolRepository.save(row);
+        return new TrackNumber(tn);
+    }
+
+    @Override
+    public Label allocateLabel(LogisticsChannel channel, TrackNumber trackNumber) throws LogisticsException {
+        // TODO: real carrier call usually goes here. The router has already proven
+        // this trackNumber belongs to this channel via track_number_pool.
+        return new Label("https://demo.local/" + CODE.toLowerCase(Locale.ROOT)
+                + "/labels/" + trackNumber.trackNumber() + ".pdf");
+    }
+
+    @Override
+    public CalcResult calcShipFee(LogisticsChannel channel, CalcContext context) {
+        // Validate input — INVALID_INPUT for missing fields.
+        if (context.weightGram() == null
+                || context.targetCountry() == null
+                || context.targetCountry().isBlank()) {
+            return new CalcResult(false, null, null, LogisticsResultCode.INVALID_INPUT);
+        }
+        // Reject destinations this carrier never serves — UNSUPPORTED_COUNTRY.
+        String country = context.targetCountry().toUpperCase(Locale.ROOT);
+        if (!SUPPORTED_COUNTRIES.contains(country)) {
+            return new CalcResult(false, null, null, LogisticsResultCode.UNSUPPORTED_COUNTRY);
+        }
+        // TODO: real rate lookup. Use NO_RULE_MATCHED if weight/country combo has no rate.
+        BigDecimal fee = new BigDecimal("9.99");
+        return new CalcResult(true, fee, "USD", LogisticsResultCode.SUCCESS);
+    }
+
+    @Override
+    public boolean checkAuth(LogisticsChannel channel, String authJson) {
+        Map<String, String> incoming = AuthJsons.parse(authJson);
+        Map<String, String> stored = AuthJsons.parse(channel.getAuthJson());
+        if (incoming == null || stored == null) {
+            return false;
+        }
+        // NOTE: apiKey-only comparison. For appKey+appSecret (ChinaPost-style),
+        // see provider/AGENTS.md § auth_json — switching shape requires editing
+        // defaultChannels() above in lockstep.
+        String apiKey = incoming.get("apiKey");
+        return apiKey != null && apiKey.equals(stored.get("apiKey"));
+    }
+}

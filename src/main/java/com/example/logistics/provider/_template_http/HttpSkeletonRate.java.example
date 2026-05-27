@@ -1,0 +1,13 @@
+// =============================================================================
+// HttpSkeletonRate — narrow payload for `quoteRate`. Kept minimal: the provider
+// only needs price + currency to build a CalcResult.
+//
+// HOW TO USE: see the header in HttpSkeletonProvider.java.example.
+// =============================================================================
+
+package com.example.logistics.provider._template_http;
+
+import java.math.BigDecimal;
+
+public record HttpSkeletonRate(BigDecimal fee, String currencyCode) {
+}

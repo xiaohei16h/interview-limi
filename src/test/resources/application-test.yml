@@ -1,0 +1,56 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:test;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    defer-datasource-initialization: true
+  sql:
+    init:
+      mode: always
+  h2:
+    console:
+      enabled: false
+
+logistics:
+  dhl:
+    # Tests always use the fake client so no real network traffic is ever attempted.
+    client: fake
+  fedex:
+    client: fake
+  aramex:
+    client: fake
+    base-url: https://api.aramex.example.local
+  jt:
+    client: fake
+    base-url: https://api.jt.example.local
+  ups:
+    client: fake
+    base-url: https://api.ups.example.local
+  sf_express:
+    client: fake
+    base-url: https://api.sf_express.example.local
+  yamato:
+    client: fake
+    base-url: https://api.yamato.example.local
+  dpd:
+    client: fake
+    base-url: https://api.dpd.example.local
+  cainiao:
+    client: fake
+    base-url: https://api.cainiao.example.local
+  gls:
+    client: fake
+    base-url: https://api.gls.example.local
+  cj_logistics:
+    client: fake
+    base-url: https://api.cj_logistics.example.local
+  evri:
+    client: fake
+    base-url: https://api.evri.example.local
+  fourpx:
+    client: fake
+    base-url: https://api.fourpx.example.local

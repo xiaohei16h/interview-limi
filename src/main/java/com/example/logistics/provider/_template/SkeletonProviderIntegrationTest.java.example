@@ -1,0 +1,86 @@
+// =============================================================================
+// SkeletonProviderIntegrationTest — copy-paste integration test for a new carrier.
+//
+// HOW TO USE THIS FILE:
+//   1. Copy this file to `src/test/java/com/example/logistics/<Yours>ProviderIntegrationTest.java`
+//      (drop the `.example` suffix and the `_template` package segment).
+//   2. Replace every TODO / `Skeleton` token.
+//   3. Add carrier-specific @Test methods alongside the inherited contract tests.
+//
+// What you inherit for free from BaseProviderRpcTest:
+//   - contract_allocateTrackNumber_returnsNonBlankNumber
+//   - contract_allocateLabel_resolvesAllocatedNumber
+//   - contract_checkAuth_validCredentials_returnsTrue
+//   - contract_checkAuth_invalidCredentials_returnsFalse
+//   - contract_calcShipFee_missingChannelId_returnsCode120
+//
+// Maven does not compile `.java.example` files.
+// =============================================================================
+
+package com.example.logistics;
+
+import com.example.logistics.controller.LogisticsController.AllocateTrackNumberRequest;
+import com.example.logistics.dto.CalcContext;
+import com.example.logistics.dto.CalcResult;
+import com.example.logistics.dto.TrackNumber;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class SkeletonProviderIntegrationTest extends BaseProviderRpcTest {
+
+    // TODO: match SkeletonProvider.CHANNEL_ID (LogisticsChannelIds.YOUR_CARRIER).
+    private static final long SKELETON_CHANNEL_ID = -1L;
+
+    @Override
+    protected long channelId() {
+        return SKELETON_CHANNEL_ID;
+    }
+
+    @Override
+    protected String validAuthJson() {
+        // TODO: must satisfy SkeletonProvider#checkAuth against the channel seed.
+        return "{\"apiKey\":\"skeleton-demo-key\"}";
+    }
+
+    @Override
+    protected String invalidAuthJson() {
+        // Same shape, wrong value — proves the auth comparison, not the JSON shape.
+        return "{\"apiKey\":\"wrong-key\"}";
+    }
+
+    // -------------------------------------------------------------------------
+    // Carrier-specific tests go below. Examples:
+    //   - rate ladders by weight tier (use new CalcContext(channelId, weight, country))
+    //   - UNSUPPORTED_COUNTRY (expect code "104" for a destination you don't serve)
+    //   - tracking-number format (prefix, length, charset)
+    //   - uniqueness across calls
+    // -------------------------------------------------------------------------
+
+    @Test
+    void calcShipFee_supportedCountry_returnsSuccess() {
+        // TODO: pick a country in SkeletonProvider.SUPPORTED_COUNTRIES and a weight.
+        CalcResult body = post(
+                "/rpc/logistics/calcShipFee",
+                new CalcContext(SKELETON_CHANNEL_ID, 300.0, "US"),
+                CalcResult.class).getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.success()).isTrue();
+        assertThat(body.code()).isEqualTo("0");
+    }
+
+    @Test
+    void allocateTrackNumber_eachCallReturnsNewNumber() {
+        TrackNumber first = post(
+                "/rpc/logistics/allocateTrackNumber",
+                new AllocateTrackNumberRequest(SKELETON_CHANNEL_ID),
+                TrackNumber.class).getBody();
+        TrackNumber second = post(
+                "/rpc/logistics/allocateTrackNumber",
+                new AllocateTrackNumberRequest(SKELETON_CHANNEL_ID),
+                TrackNumber.class).getBody();
+        assertThat(first).isNotNull();
+        assertThat(second).isNotNull();
+        assertThat(first.trackNumber()).isNotEqualTo(second.trackNumber());
+    }
+}

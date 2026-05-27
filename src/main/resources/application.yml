@@ -1,0 +1,70 @@
+spring:
+  application:
+    name: logistics-service
+  datasource:
+    url: jdbc:h2:file:./data/logistics;MODE=MySQL;AUTO_SERVER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    defer-datasource-initialization: true
+    show-sql: false
+    open-in-view: false
+  sql:
+    init:
+      mode: always
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+server:
+  port: 8080
+
+# Per-provider configuration. New providers add their own namespace here.
+logistics:
+  dhl:
+    # 'fake' = use DhlFakeClient (no network, canned responses) — safe for demo & local dev.
+    # 'http' = use DhlHttpClient (real RestClient to base-url). Override in production.
+    client: fake
+    base-url: https://api.dhl.example.local
+  fedex:
+    # 'fake' = use FedexFakeClient (no network, canned responses) — safe for demo & local dev.
+    # 'http' = use FedexHttpClient (real RestClient to base-url). Override in production.
+    client: fake
+    base-url: https://api.fedex.example.local
+  aramex:
+    client: fake
+    base-url: https://api.aramex.example.local
+  jt:
+    client: fake
+    base-url: https://api.jt.example.local
+  ups:
+    client: fake
+    base-url: https://api.ups.example.local
+  sf_express:
+    client: fake
+    base-url: https://api.sf_express.example.local
+  yamato:
+    client: fake
+    base-url: https://api.yamato.example.local
+  dpd:
+    client: fake
+    base-url: https://api.dpd.example.local
+  cainiao:
+    client: fake
+    base-url: https://api.cainiao.example.local
+  gls:
+    client: fake
+    base-url: https://api.gls.example.local
+  cj_logistics:
+    client: fake
+    base-url: https://api.cj_logistics.example.local
+  evri:
+    client: fake
+    base-url: https://api.evri.example.local
+  fourpx:
+    client: fake
+    base-url: https://api.fourpx.example.local

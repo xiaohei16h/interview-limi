@@ -1,0 +1,35 @@
+// =============================================================================
+// HttpSkeletonClient — carrier-API surface for the HTTP skeleton. Keep the
+// provider class free of HTTP plumbing; mock this interface in tests.
+//
+// HOW TO USE: see the header in HttpSkeletonProvider.java.example.
+// =============================================================================
+
+package com.example.logistics.provider._template_http;
+
+import com.example.logistics.exception.LogisticsException;
+
+import java.util.Optional;
+
+public interface HttpSkeletonClient {
+
+    /**
+     * Create a shipment at the carrier and return the assigned tracking number.
+     *
+     * @throws LogisticsException on any carrier failure (timeout, 4xx/5xx, malformed payload).
+     */
+    String createShipment(String apiKey);
+
+    /**
+     * Fetch the printable label URL for an existing tracking number.
+     *
+     * @throws LogisticsException on any carrier failure.
+     */
+    String fetchLabel(String apiKey, String trackingNumber);
+
+    /**
+     * Quote a shipping rate. Returns {@link Optional#empty()} on <b>any</b> failure so the
+     * provider's {@code calcShipFee} can stay non-throwing.
+     */
+    Optional<HttpSkeletonRate> quoteRate(String apiKey, double weightGram, String targetCountry);
+}

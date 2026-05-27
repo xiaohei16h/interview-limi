@@ -1,0 +1,172 @@
+// =============================================================================
+// HttpSkeletonProvider — copy-paste starting point for an HTTP-backed carrier
+// (Pattern C from provider/AGENTS.md). Use this when tracking numbers, labels,
+// and rate quotes come from a remote API.
+//
+// HOW TO USE THIS FILE GROUP:
+//   This skeleton ships as FIVE files under _template_http/:
+//     1. HttpSkeletonProvider.java.example           ← the LogisticsProvider
+//     2. HttpSkeletonClient.java.example             ← the client interface
+//     3. HttpSkeletonHttpClient.java.example         ← production RestClient impl
+//     4. HttpSkeletonFakeClient.java.example         ← test/dev no-network impl
+//     5. HttpSkeletonRate.java.example               ← rate-quote record
+//   Plus the matching test under src/test/java:
+//     6. HttpSkeletonProviderIntegrationTest.java.example
+//
+//   Copy ALL of them to provider/<yours>/, drop the `.example` suffix on each,
+//   replace `_template_http` in the package line, and replace every TODO and
+//   `HttpSkeleton`/`HTTP_SKELETON` token.
+//
+//   Why a 5-file split? `LogisticsProvider` stays pure-Java; HTTP plumbing
+//   lives in the client. Tests swap in the fake via
+//   `logistics.<carrier>.client=fake` (see application-test.yml). This is the
+//   exact shape DhlProvider/DhlClient/DhlHttpClient/DhlFakeClient/DhlRate use.
+//
+// CONTRACT REMINDERS (full version in LogisticsProvider Javadoc):
+//   allocateTrackNumber  — throws LogisticsException on any client failure.
+//   allocateLabel        — throws LogisticsException on any client failure.
+//   calcShipFee          — NEVER THROWS. Client failures → quoteRate returns
+//                          Optional.empty() → return NO_RULE_MATCHED envelope.
+//   checkAuth            — NEVER THROWS. Return false on bad input.
+//
+// Maven does not compile `.java.example` files. Renaming the suffix to `.java`
+// is what activates Spring DI on this class.
+// =============================================================================
+
+package com.example.logistics.provider._template_http;
+
+import com.example.logistics.dto.CalcContext;
+import com.example.logistics.dto.CalcResult;
+import com.example.logistics.dto.Label;
+import com.example.logistics.dto.TrackNumber;
+import com.example.logistics.entity.LogisticsChannel;
+import com.example.logistics.entity.TrackNumberPool;
+import com.example.logistics.exception.LogisticsException;
+import com.example.logistics.provider.AuthJsons;
+import com.example.logistics.provider.ChannelSeed;
+// TODO uncomment after adding your YOUR_CARRIER constant:
+// import com.example.logistics.provider.LogisticsChannelIds;
+import com.example.logistics.provider.LogisticsProvider;
+import com.example.logistics.provider.LogisticsResultCode;
+import com.example.logistics.provider.TrackNumberPoolIds;
+import com.example.logistics.repository.TrackNumberPoolRepository;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+@Component
+public class HttpSkeletonProvider implements LogisticsProvider {
+
+    // TODO: stable uppercase carrier code, e.g. "FEDEX". Must be unique across providers.
+    public static final String CODE = "HTTP_SKELETON";
+
+    // TODO: add YOUR_CARRIER to LogisticsChannelIds and replace -1L below.
+    public static final long CHANNEL_ID = -1L;
+
+    // TODO: list every country this carrier ships to.
+    private static final Set<String> SUPPORTED_COUNTRIES = Set.of("US", "DE", "GB");
+
+    private final HttpSkeletonClient client;
+    private final TrackNumberPoolRepository trackNumberPoolRepository;
+
+    public HttpSkeletonProvider(
+            HttpSkeletonClient client,
+            TrackNumberPoolRepository trackNumberPoolRepository) {
+        this.client = client;
+        this.trackNumberPoolRepository = trackNumberPoolRepository;
+    }
+
+    @Override
+    public String providerCode() {
+        return CODE;
+    }
+
+    @Override
+    public List<ChannelSeed> defaultChannels() {
+        // NOTE: default is apiKey-only; add keys here if your carrier needs more
+        // (see provider/AGENTS.md § auth_json — also update checkAuth + requireApiKey).
+        return List.of(new ChannelSeed(
+                CHANNEL_ID,
+                "Http Skeleton Carrier",
+                "{\"apiKey\":\"http-skeleton-demo-key\"}"));
+    }
+
+    @Override
+    @Transactional
+    public TrackNumber allocateTrackNumber(LogisticsChannel channel) throws LogisticsException {
+        String apiKey = requireApiKey(channel);
+        String tn = client.createShipment(apiKey);
+        if (trackNumberPoolRepository.findByTrackNumber(tn).isPresent()) {
+            throw new LogisticsException(CODE + " returned duplicate trackingNumber: " + tn);
+        }
+        TrackNumberPool row = new TrackNumberPool();
+        row.setId(TrackNumberPoolIds.generateRegistryId());
+        row.setChannelId(channel.getId());
+        row.setTrackNumber(tn);
+        row.setAllocated(true);
+        trackNumberPoolRepository.save(row);
+        return new TrackNumber(tn);
+    }
+
+    @Override
+    public Label allocateLabel(LogisticsChannel channel, TrackNumber trackNumber) throws LogisticsException {
+        String apiKey = requireApiKey(channel);
+        return new Label(client.fetchLabel(apiKey, trackNumber.trackNumber()));
+    }
+
+    @Override
+    public CalcResult calcShipFee(LogisticsChannel channel, CalcContext context) {
+        if (context.weightGram() == null
+                || context.targetCountry() == null
+                || context.targetCountry().isBlank()) {
+            return new CalcResult(false, null, null, LogisticsResultCode.INVALID_INPUT);
+        }
+        String country = context.targetCountry().toUpperCase(Locale.ROOT);
+        if (!SUPPORTED_COUNTRIES.contains(country)) {
+            return new CalcResult(false, null, null, LogisticsResultCode.UNSUPPORTED_COUNTRY);
+        }
+        Map<String, String> stored = AuthJsons.parse(channel.getAuthJson());
+        if (stored == null || stored.get("apiKey") == null) {
+            return new CalcResult(false, null, null, LogisticsResultCode.INVALID_INPUT);
+        }
+        Optional<HttpSkeletonRate> quote = client.quoteRate(
+                stored.get("apiKey"), context.weightGram(), country);
+        if (quote.isEmpty()) {
+            return new CalcResult(false, null, null, LogisticsResultCode.NO_RULE_MATCHED);
+        }
+        HttpSkeletonRate r = quote.get();
+        return new CalcResult(true, r.fee(), r.currencyCode(), LogisticsResultCode.SUCCESS);
+    }
+
+    @Override
+    public boolean checkAuth(LogisticsChannel channel, String authJson) {
+        Map<String, String> incoming = AuthJsons.parse(authJson);
+        Map<String, String> stored = AuthJsons.parse(channel.getAuthJson());
+        if (incoming == null || stored == null) {
+            return false;
+        }
+        // NOTE: apiKey-only comparison. For appKey+appSecret (ChinaPost-style),
+        // see provider/AGENTS.md § auth_json — switching shape requires editing
+        // defaultChannels() + requireApiKey() in lockstep.
+        String apiKey = incoming.get("apiKey");
+        return apiKey != null && apiKey.equals(stored.get("apiKey"));
+    }
+
+    /**
+     * Pull and validate the carrier API key from {@code auth_json}. Throws so
+     * {@code allocate*} surfaces HTTP 409 (a missing api key is a config bug).
+     */
+    private String requireApiKey(LogisticsChannel channel) {
+        Map<String, String> stored = AuthJsons.parse(channel.getAuthJson());
+        if (stored == null || stored.get("apiKey") == null || stored.get("apiKey").isBlank()) {
+            throw new LogisticsException(
+                    CODE + " channel " + channel.getId() + " is missing auth_json.apiKey");
+        }
+        return stored.get("apiKey");
+    }
+}
