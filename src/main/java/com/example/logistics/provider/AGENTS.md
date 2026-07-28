@@ -315,6 +315,7 @@ reference it from your provider's `CHANNEL_ID` field, and keep this table in syn
 | 98 | `LogisticsChannelIds.Q_POST` | `Q_POST` | `QPostProvider` |
 | 99 | `LogisticsChannelIds.OMAN_POST` | `OMAN_POST` | `OmanPostProvider` |
 | 100 | `LogisticsChannelIds.KUWAIT_POST` | `KUWAIT_POST` | `KuwaitPostProvider` |
+| 101 | `LogisticsChannelIds.LIMI` | `LIMI` | `LimiProvider` |
 | next | _add your constant_ | _yours_ | claim the next free id |
 
 ## Checklist

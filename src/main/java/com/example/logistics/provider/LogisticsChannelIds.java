@@ -325,6 +325,9 @@ public final class LogisticsChannelIds {
     /** KUWAIT_POST — pattern A, scaffolded by scripts/new-provider.sh. */
     public static final long KUWAIT_POST = 100L;
 
+    /** LIMI — pattern C, scaffolded by scripts/new-provider.sh. */
+    public static final long LIMI = 101L;
+
     private LogisticsChannelIds() {
     }
 }

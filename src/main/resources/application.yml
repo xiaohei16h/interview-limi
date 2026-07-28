@@ -68,3 +68,8 @@ logistics:
   fourpx:
     client: fake
     base-url: https://api.fourpx.example.local
+  limi:
+    client: ${LIMI_CLIENT:fake}
+    base-url: ${LIMI_BASE_URL:https://api.limi.example.local}
+    user-token: ${LIMI_USER_TOKEN:limi-demo-user-token}
+    developer-token: ${LIMI_DEVELOPER_TOKEN:limi-demo-developer-token}
